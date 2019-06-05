@@ -8,3 +8,4 @@ The ABIDES wiki is a place to house tutorials and HOWTO documents for common sim
 This section contains an expanding selection of use cases with tutorial content.
 
 * [Mean Reverting Market](MeanRevertingMarket)
+* [Backtesting](Backtesting)
