@@ -6,13 +6,11 @@ This page demonstrates a simple configuration for multiple clients requesting th
 
 The `SumClientAgent` class defines an ABIDES agent derived from the base `Agent` class.  This agent participates in a population of similar agents who utilize a central service to perform some collective computation.  For our simple example, each sum client would like to send the service two numbers.  Once the service has a pair of numbers from all clients, it will send each of them the sum of all client numbers.  The clients will not know any other individual client's numbers.  These requests are repeated throughout a simulated day.
 
-`
-class SumClientAgent(Agent):
+    class SumClientAgent(Agent):
 
-  def __init__(self, id, name, type, random_state=None):
-    # Base class init.
-    super().__init__(id, name, type, random_state)
-`
+      def __init__(self, id, name, type, random_state=None):
+        # Base class init.
+        super().__init__(id, name, type, random_state)
 
 We do not require any special initialization for the sum client.  Since we want exactly the base Agent class init, we could have omitted `SumClientAgent.__init__` entirely, but it is included for illustration and in case we want to add code here later.
 
