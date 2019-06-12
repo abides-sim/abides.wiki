@@ -9,4 +9,4 @@ This section contains an expanding selection of use cases with tutorial content.
 
 * [Mean Reverting Market](MeanRevertingMarket)
 * [Backtesting](Backtesting)
-* [Token Network](TokenNetwork)
+* [Sum Service](SumService)
