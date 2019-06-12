@@ -37,3 +37,23 @@ The `util.util.log_print` method is a useful one for simulation performance.  As
 
 At the end of `kernelStarting`, the agent requests an initial wakeup call at a random time within the first five seconds of the simulation -- just to ensure the clients are not all working in chronological lockstep.
 
+    ### Simulation participation messages.
+
+    def wakeup (self, currentTime):
+      # Allow the base Agent to do whatever it needs to.
+      super().wakeup(currentTime)
+
+      # This agent only needs one wakeup call at simulation start.  Afterwards,
+      # it will simply request new sums when answers are delivered to previous
+      # queries.
+
+      # At that wakeup, it places its first sum query.
+      n1, n2 = [self.random_state.randint(low = 0, high = 100) for i in range(2)]
+
+      self.sendMessage(self.serviceAgentID, Message({ "msg" : "SUM_QUERY", "sender": self.id,
+                                                      "n1" : n1, "n2" : n2 })) 
+
+The first of two mandatory methods to participate in an ABIDES simulation is `wakeup`.  This method is called by the Kernel when a `WAKEUP` message reaches the front of the chronological event priority queue.  The Kernel invokes the correct agent's `wakeup` method and passes it the current simulation time.  The agent may then do anything it likes, but note that the simulation cannot proceed until ``wakeup`` returns.  Also note that no other information is passed to the agent.  It must use its own internal state to guide its behavior after being awakened.
+
+The sum client expects to be awakened via `wakeup` only one time, near simulation start.  It allows the base `Agent` to perform its wakeup activities, then places a single sum request with the previously-identified `SumServiceAgent`, transmitting two random integers between 0 and 99.  It does this via the base `Agent.sendMessage` method, passing a recipient agent ID and an instance of the `Message` class.  The body of the message is simply a Python dictionary that may contain anything.  It is up to the recipient to usefully interpret this message.
+
