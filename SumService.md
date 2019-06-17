@@ -184,3 +184,71 @@ Each ABIDES experiment begins with a configuration file in the `./config` direct
 ABIDES uses the standard Python `argparse` module to handle command line parameters.  The sum configuration uses only the standard ABIDES parameters.  The arguments are parsed with the `parse_known_args` method because we permits `abides.py` and the config files to 'peel off' arguments in multiple stages, leaving the rest for possible subsequent parsing.
 
 The `-c <config name>` parameter is read by the `abides.py` bootstrapper and used to select a configuration file.  The `-l <log dir>` optional parameter can be used to force a particular name on the log subdirectory (under `./log`) where all log files will be written; if omitted, the directory name will be the current timestamp.  The `-s <seed>` optional parameter can be used to set a global random seed to kick off the experiment, producing consistent results if all underlying code depends on this seed; if omitted, the current timestamp is used to seed the experiment.  The optional `-v` parameter requests verbose mode, in which all calls to the `util.log_print` method will actually be processed; if omitted, the simulation runs in silent mode and calls to `util.log_print` are efficiently discarded.  The optional `--config_help` parameter displays help text about the parameters and exits without starting a simulation.
+
+    historical_date = pd.to_datetime('2014-01-28')
+
+    midnight = historical_date
+    kernelStartTime = midnight
+
+    kernelStopTime = midnight + pd.to_timedelta('17:00:00')
+
+    defaultComputationDelay = 1000000000 * 5
+
+This section controls the basic setup of time in the simulation.  It is required to specify a specific date to simulate, as a Pandas Timestamp object.  If no particular real world date is required (e.g. for historical market data), any arbitrary date may be given.  The sum configuration is using generated market data, not historical, so an arbitrary date is used.
+
+For the sum configuration, the Kernel will begin simulating time at midnight on the selected date.  The call to `pd.to_datetime` has already defaulted to midnight on the given date, so this is the correct time.  The Kernel will end simulation time at 5:00 PM the same day, as computed using a 17 hour offset with `pd.to_timedelta`.  Note that these timestamps would not necessarily be the same as market open or close times, were we using an exchange agent.  This is the general method for working with times in ABIDES: Pandas Timestamp objects modified by Pandas Timedelta objects.
+
+The final line configures the default computation delay for all agents in the simulation.  ABIDES implements the idea of "thinking time" for each agent.  This permits experiments which explicitly account for (and effectively penalize) agents that take a long time to compute their decisions.  All messages sent by the agent during a wake cycle will be delayed by the agent's computation time, and the agent will be unable to receive any new outside information (`wakeup` or `receiveMessage`) until its computation time has passed.
+
+    kernel = Kernel("Base Kernel", random_state = np.random.RandomState(seed=np.random.randint(low=0,high=2**32)))
+
+This line instantiates the ABIDES Kernel, which is the primary driver and gatekeeper for the simulation.  It handles message passing, enforces the passage of time, and performs other core functions.  Here we supply it with an initialized RandomState object (using the global seed) to allow reproduction of the same simulation.
+
+    agent_count = 0
+    agents = []
+    agent_types = []
+
+These lines are used to track the agent population as we instantiate various instances of the `Agent` class and its children.  `agent_count` tracks the total number of agents created, `agents` is a list of the actual initialized agent objects (to pass to the Kernel), and `agent_types` is a matching list of the exact subclass to which each agent belongs (for summarization of results by agent "type").
+
+    num_clients = 10
+
+    agents.extend([ SumServiceAgent(0, "Sum Service Agent 0", "SumServiceAgent",
+                    random_state = np.random.RandomState(seed=np.random.randint(low=0,high=2**32)),
+                    num_clients = num_clients) ])
+    agent_types.extend(["SumServiceAgent"])
+    agent_count += 1
+
+Here we configure the single `SumServiceAgent` for the experiment.  This class is described above.  We pass it a unique agent ID, a unique agent name, an agent type (for reporting by type), and an initialized `RandomState` object that it should use for all stochastic operations.  Parameters beyond these are class-specific.
+
+    a, b = agent_count, agent_count + num_clients
+
+    agents.extend([ SumClientAgent(i, "Sum Client Agent {}".format(i), "SumClientAgent", random_state = np.random.RandomState(seed=np.random.randint(low=0,high=2**32))) for i in range(a,b) ])
+    agent_types.extend([ "SumClientAgent" for i in range(a,b) ])
+    agent_count += num_clients
+
+Here we configure the population of `SumClientAgent` instances.  This class is also described above.  It takes the same basic parameters as the `SumServiceAgent`, but here a list comprehension is used to easily create many at once.
+
+    latency = np.random.uniform(low = 21000, high = 13000000, size=(len(agent_types),len(agent_types)))
+
+    for i, t1 in zip(range(latency.shape[0]), agent_types):
+      for j, t2 in zip(range(latency.shape[1]), agent_types):
+        if j > i:
+          if (t1 == "SumClientAgent" and t2 == "SumClientAgent"):
+            latency[i,j] = 1000000000 * 60 * 60 * 24    # Twenty-four hours.
+        elif i > j:
+          latency[i,j] = latency[j,i]
+        else:
+          latency[i,j] = 20000
+
+This section of code configures our pairwise communication latency matrix for the agent population.  We initialize a square matrix (from agent, to agent, latency in ns) with latency values that range from "colocation" latencies to "New York City to Seattle" latencies.  The subsequent for loops override this with a special 24 hour latency for clients communicating with other clients (because this is forbidden in our experiment), a 20 microsecond delay for clients communicating with themselves via loopback, and mirrors the bottom half of the matrix to match the top half so all latency is pairwise symmetric.
+
+    noise = [ 0.25, 0.25, 0.20, 0.15, 0.10, 0.05 ]
+
+This section defines an extremely simple latency noise model, which can add a few nanoseconds of extra delay to message delivery.  The list index is the number of nanoseconds to add and the value is the probability of selecting that index.  Thus it represents a probability density function for latency noise.
+
+    kernel.runner(agents = agents, startTime = kernelStartTime, stopTime = kernelStopTime,
+                  agentLatency = latency, latencyNoise = noise,
+                  defaultComputationDelay = defaultComputationDelay,
+                  log_dir = log_dir)
+
+Once everything is configured, we finally kick off the Kernel we earlier configured, passing it the agent population list, start and stop time for simulation, latency matrix and noise model, the default computation delay for agents, and the output log directory.  Note that agents can always update their own individual computation delay to better represent their activities.
