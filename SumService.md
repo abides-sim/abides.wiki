@@ -159,4 +159,28 @@ Once the sum service agent has received requests from all clients, it invokes th
 
 ## The Sum Configuration File
 
-Walkthrough of the `config/sum.py` configuration file coming soon.
+Each ABIDES experiment begins with a configuration file in the `./config` directory.  These configuration files are simply Python code that sets up and then kicks off the desired simulation environment.  There is a lot of similarity among experimental configurations.  The primary element that will change is the agent population and parameterization.
+
+    import argparse
+
+    parser = argparse.ArgumentParser(description='Detailed options for example sum config.')
+    parser.add_argument('-c', '--config', required=True,
+                        help='Name of config file to execute')
+    parser.add_argument('-l', '--log_dir', default=None,
+                        help='Log directory name (default: unix timestamp at program start)')
+    parser.add_argument('-s', '--seed', type=int, default=None,
+                        help='numpy.random.seed() for simulation')
+    parser.add_argument('-v', '--verbose', action='store_true',
+                        help='Maximum verbosity!')
+    parser.add_argument('--config_help', action='store_true',
+                        help='Print argument options for this config file')
+
+    args, remaining_args = parser.parse_known_args()
+
+    if args.config_help:
+      parser.print_help()
+      sys.exit()
+
+ABIDES uses the standard Python `argparse` module to handle command line parameters.  The sum configuration uses only the standard ABIDES parameters.  The arguments are parsed with the `parse_known_args` method because we permits `abides.py` and the config files to 'peel off' arguments in multiple stages, leaving the rest for possible subsequent parsing.
+
+The `-c <config name>` parameter is read by the `abides.py` bootstrapper and used to select a configuration file.  The `-l <log dir>` optional parameter can be used to force a particular name on the log subdirectory (under `./log`) where all log files will be written; if omitted, the directory name will be the current timestamp.  The `-s <seed>` optional parameter can be used to set a global random seed to kick off the experiment, producing consistent results if all underlying code depends on this seed; if omitted, the current timestamp is used to seed the experiment.  The optional `-v` parameter requests verbose mode, in which all calls to the `util.log_print` method will actually be processed; if omitted, the simulation runs in silent mode and calls to `util.log_print` are efficiently discarded.  The optional `--config_help` parameter displays help text about the parameters and exits without starting a simulation.
