@@ -18,8 +18,9 @@ Here we briefly discuss the important methods of the `ExchangeAgent` class.
 
     class ExchangeAgent(FinancialAgent):
 
-      def __init__(self, id, name, type, mkt_open, mkt_close, symbols, book_freq='S', pipeline_delay = 40000,
-                   computation_delay = 1, stream_history = 0, log_orders = False, random_state = None):
+      def __init__(self, id, name, type, mkt_open, mkt_close, symbols, book_freq='S',
+                   pipeline_delay = 40000, computation_delay = 1, stream_history = 0,
+                   log_orders = False, random_state = None):
 
 Each exchange requires an opening (`mkt_open`) and closing time (`mkt_close`) as pandas.Timestamp objects.  Prior to the opening time, the market will respond to limited queries, such as requests to know the opening time.  After the closing time, the market will respond to limited queries, such as the last trade price for an equity.  Order-related requests will not be honored outside these operating hours.
 
