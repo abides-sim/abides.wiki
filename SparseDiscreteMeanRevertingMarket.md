@@ -14,13 +14,27 @@ More information on configuring your environment and obtaining the required libr
 
 The `ExchangeAgent` class defines an ABIDES agent derived from the base `Agent` class by way of the `FinancialAgent` class.  This agent acts as a typical stock exchange with limited hours, a continuous double auction mechanism, multiple trading symbols each with a limit order book, and a core set of actionable messages and responses dealing with orders and administration.  For our baseline example, the exchange will support a modest population of traders producing a "background" market into which a strategy could be injected.
 
-    class SumClientAgent(Agent):
+Here we briefly discuss the important methods of the `ExchangeAgent` class.
 
-      def __init__(self, id, name, type, random_state=None):
-        # Base class init.
-        super().__init__(id, name, type, random_state)
+    class ExchangeAgent(FinancialAgent):
 
-We do not require any special initialization for the sum client.  Since we want exactly the base Agent class init, we could have omitted `SumClientAgent.__init__` entirely, but it is included for illustration and in case we want to add code here later.
+      def __init__(self, id, name, type, mkt_open, mkt_close, symbols, book_freq='S', pipeline_delay = 40000,
+                   computation_delay = 1, stream_history = 0, log_orders = False, random_state = None):
+
+Each exchange requires an opening (`mkt_open`) and closing time (`mkt_close`) as pandas.Timestamp objects.  Prior to the opening time, the market will respond to limited queries, such as requests to know the opening time.  After the closing time, the market will respond to limited queries, such as the last trade price for an equity.  Order-related requests will not be honored outside these operating hours.
+
+Each exchange also requires a dictionary `symbols` of symbols which can be traded on the exchange.  Each trading symbol is a dictionary key.  The value for each symbol is another dictionary holding important parameters for the symbol (for example, hyper parameters used to control the random generation of the fundamental value series for the symbol).
+
+The `book_freq` parameter controls if and how the exchange will archive snapshots of the order book at the end of the simulation.  A parameter value of None disables archival of the order book.  Any other value is passed to Pandas as a Timestamp frequency to which the order book should be resampled (e.g. `1S` for one second, `5T` for five minutes, etc).
+
+The `pipeline_delay` parameter adds a parallel processing pipeline delay (in integer nanoseconds) to order-related orders on the exchange.  Order actions are applied immediately, but any outbound messages to agents are delayed by this duration.  The exchange is _not_ delayed for this duration.  It can still accept and process new messages during the pipeline delay.
+
+The `computation_delay` parameter functions as for any Agent.  It delays the agent from processing new messages for the specified integer nanosecond delay after returning from message handling.  Outbound messages also receive the delay.  This simulates the agent being "busy" for the specified time, and outbound messages being generated after the processing is complete.
+
+The `stream_history` parameter specifies an integer length of executed trades for the exchange to remember per symbol.  It will also store all order activity leading up to those trades.  This is useful for certain types of order-book aware agents like the Heuristic Belief Learning agent.
+
+The `log_orders` parameter (boolean) controls whether the exchange will log, to its personal Agent log, all order-related activity.  Disabling this can speed the simulation when not needed.
+
 
     ### Simulation lifecycle messages.
 
