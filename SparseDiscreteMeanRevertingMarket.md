@@ -14,7 +14,7 @@ More information on configuring your environment and obtaining the required libr
 
 The `ExchangeAgent` class defines an ABIDES agent derived from the base `Agent` class by way of the `FinancialAgent` class.  This agent acts as a typical stock exchange with limited hours, a continuous double auction mechanism, multiple trading symbols each with a limit order book, and a core set of actionable messages and responses dealing with orders and administration.  For our baseline example, the exchange will support a modest population of traders producing a "background" market into which a strategy could be injected.
 
-Here we briefly discuss the important methods of the `ExchangeAgent` class.
+Here we briefly discuss the important parameters and methods of the `ExchangeAgent` class.
 
     class ExchangeAgent(FinancialAgent):
 
