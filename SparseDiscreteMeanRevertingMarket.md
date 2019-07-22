@@ -16,6 +16,8 @@ The `ExchangeAgent` class defines an ABIDES agent derived from the base `Agent` 
 
 Here we briefly discuss the important parameters and methods of the `ExchangeAgent` class.
 
+### Initialization
+
     class ExchangeAgent(FinancialAgent):
 
       def __init__(self, id, name, type, mkt_open, mkt_close, symbols, book_freq='S',
@@ -36,145 +38,59 @@ The `stream_history` parameter specifies an integer length of executed trades fo
 
 The `log_orders` parameter (boolean) controls whether the exchange will log, to its personal Agent log, all order-related activity.  Disabling this can speed the simulation when not needed.
 
+### Simulation Lifecycle
 
-    ### Simulation lifecycle messages.
+The `ExchangeAgent` class overrides two of the four main simulation lifecycle methods: `Agent.kernelInitializing()` to additionally obtain oracular opening prices, and
+`Agent.kernelTerminating()` to additionally log exchange-specific data.
 
-    def kernelStarting(self, startTime):
-      # self.kernel is set in Agent.kernelInitializing()
-
-      # Find an SumServiceAgent which can answer our queries.  It is guaranteed
-      # to exist by now (if there is one).
-      self.serviceAgentID = self.kernel.findAgentByType(SumServiceAgent)
-
-      log_print ("Agent {} requested agent of type Agent.SumServiceAgent.  Given Agent ID: {}",
-                 self.id, self.serviceAgentID)
-
-      # Request a wake-up call as in the base Agent (spread across five seconds).
-      super().kernelStarting(startTime + pd.Timedelta(self.random_state.randint(low = 0, high = 5000000000), unit='ns'))
-
-There are four main simulation lifecycle messages available for agents to hook into the beginning and end of the simulation if they need to.  These are `kernelInitializing`, `kernelStarting`, `kernelStopping`, and `kernelTerminating`.  You may see the ABIDES paper for more detail, but in general, first `kernelInitializing` is called for all agents and then `kernelStarting` is called for all agents before the first tick of simulation, and first `kernelStopping` is called for all agents and then `kernelTerminating` is called for all agents after the last tick of simulation.
-
-The sum client requires only `kernelStarting`.  It uses this opportunity to ask the kernel for the agentID of a `SumServiceAgent`, and remembers this as an agent from whom it can request sum services.  Note that the sum client _is not_ given a reference to the other agent, only a numeric identifier.  This ensures it cannot bypass the Kernel when sending messages, and it cannot directly invoke methods of the other agent.
-
-The `util.util.log_print` method is a useful one for simulation performance.  As in this example, it is good to include frequent calls to `log_print` to illustrate what an agent is doing.  `log_print` is superior to the builtin `print` because it respects ABIDES' "silent mode", avoiding even the overhead of formatting strings which will not be printed.  Builtin `print` statements should be used only for serious warnings or errors, and will always be displayed.  "Silent mode" is the ABIDES default.  Invoke ABIDES with the -v (verbose) parameter to turn off silent mode and allow `log_print` output to be displayed.
-
-At the end of `kernelStarting`, the agent requests an initial wakeup call at a random time within the first five seconds of the simulation -- just to ensure the clients are not all working in chronological lockstep.
-
-    ### Simulation participation messages.
-
-    def wakeup (self, currentTime):
-      # Allow the base Agent to do whatever it needs to.
-      super().wakeup(currentTime)
-
-      # This agent only needs one wakeup call at simulation start.  Afterwards,
-      # it will simply request new sums when answers are delivered to previous
-      # queries.
-
-      # At that wakeup, it places its first sum query.
-      n1, n2 = [self.random_state.randint(low = 0, high = 100) for i in range(2)]
-
-      self.sendMessage(self.serviceAgentID, Message({ "msg" : "SUM_QUERY", "sender": self.id,
-                                                      "n1" : n1, "n2" : n2 })) 
-
-The first of two mandatory methods to participate in an ABIDES simulation is `wakeup`.  This method is called by the Kernel when a `WAKEUP` message reaches the front of the chronological event priority queue.  The Kernel invokes the correct agent's `wakeup` method and passes it the current simulation time.  The agent may then do anything it likes, but note that the simulation cannot proceed until ``wakeup`` returns.  Also note that no other information is passed to the agent.  It must use its own internal state to guide its behavior after being awakened.
-
-The sum client allows the base `Agent` to perform its wakeup activities, then places a single sum request with the previously-identified `SumServiceAgent`, transmitting two random integers between 0 and 99.  It does this via the base `Agent.sendMessage` method, passing a recipient agent ID and an instance of the `Message` class.  The body of the message is simply a Python dictionary that may contain anything.  It is up to the recipient to usefully interpret this message.
-
-    def receiveMessage (self, currentTime, msg):
-      # Allow the base Agent to do whatever it needs to.
-      super().receiveMessage(currentTime, msg)
-
-      if msg.body['msg'] == "SUM_QUERY_RESPONSE":
-        log_print("Agent {} received sum query response: {}", self.id, msg)
-
-        # Now schedule a new query.
-        self.setWakeup(currentTime + pd.Timedelta('1m'))
-
-The second required method for simulation participation is `receiveMessage`.  This is called by the Kernel when a `MESSAGE` message reaches the front of the event queue, and represents a message sent from one agent to another.  The Kernel will call the recipient agent's `receiveMessage` method, passing it the current simulation time, and the message which must be an instance of the `Message` class.
-
-The sum client allows the base `Agent` class to handle any initial processing and then adds special handling for the message type it cares about: `SUM_QUERY_RESPONSE`, which means the sum service has completed a request.  The sum client reports the received sum and then schedules a new request for approximately one minute later.
+The `kernelInitializing` method simply retains a kernel reference (via the superclass call)
+and then iterates over each symbol traded on the exchange to obtain an opening price.  This
+is recorded as a "last trade price".  There are no quotes in the book when simulation begins.
 
 
-## The Sum Service Agent
+    # The exchange agent overrides this to obtain a reference to an oracle.
+    # The exchange requires an oracle to generate an opening price in case agents
+    # query before simulated trades are made.  Once an opening cross auction is
+    # implemented, this should not be needed.
+    def kernelInitializing (self, kernel):
+      super().kernelInitializing(kernel)
 
-The `SumServiceAgent` class defines an ABIDES agent derived from the base `Agent` class.  This agent waits to receive pairs of numbers from a population of `SumClientAgent` entities, sums all of their numbers to a single total, and reports that total to all of the clients.  At the end of the day, it displays an accumulation of all the sums calculated.
+      self.oracle = self.kernel.oracle
 
-    class SumServiceAgent(Agent):
+      # Obtain opening prices (in integer cents).  These are not noisy.
+      for symbol in self.order_books:
+        self.order_books[symbol].last_trade = self.oracle.getDailyOpenPrice(symbol, self.mkt_open)
+        log_print ("Opening price for {} is {}", symbol, self.order_books[symbol].last_trade)
 
-      def __init__(self, id, name, type, random_state=None, num_clients=10):
-        # Base class init.
-        super().__init__(id, name, type, random_state)
 
-        # How many clients should we wait for?
-        self.num_clients = num_clients
+The `kernelTerminating` method is quite busy for the exchange agent because of all its special data.  First, it writes its agent log as usual (via the superclass call), which will contain raw order logs if requested in the configuration.  Then it checks to see if the oracle has a log of fundamental prices, which it serializes for each symbol.  Then, if requested, it serializes periodic, full-depth snapshots of the order book for each symbol during the trading period.
 
-        # A list of the numbers to sum: dictionary keyed by agentID.
-        self.numbers = {}
 
-        # We track the total sum for the entire day to print at the end.
-        self.total = 0
+  # The exchange agent overrides this to additionally log the full depth of its
+  # order books for the entire day.
+  def kernelTerminating (self):
+    super().kernelTerminating()
 
-The `SumServiceAgent` requires one initialization parameter beyond the base `Agent` class: knowledge of the number of clients it should expect to service.  This is necessary in the example, because the service agent waits to report a sum until _all_ client agents have sent it a pair of numbers.  If the service agent operated on a fixed schedule instead, it would not require this parameter.  It also initializes instance variables to hold the numbers received from clients and the daily total for eventual display.
+    # If the oracle supports writing the fundamental value series for its
+    # symbols, write them to disk.
+    if hasattr(self.oracle, 'f_log'):
+      for symbol in self.oracle.f_log:
+        ### Truncated for brevity: write out this symbol's fundamental. ###
 
-    ### Simulation lifecycle messages.
-    def kernelStarting(self, startTime):
-      # self.kernel is set in Agent.kernelInitializing()
+    # Skip order book dump if requested.
+    if self.book_freq is None: return
 
-      # This agent should have negligible computation delay.
-      self.setComputationDelay(1000000)    # 1 ms
+    # Iterate over the order books controlled by this exchange.
+    for symbol in self.order_books:
+      book = self.order_books[symbol]
 
-      # Request a wake-up call as in the base Agent.
-      super().kernelStarting(startTime)
+      # Log full depth quotes (price, volume) from this order book at some pre-determined frequency.
+      # Here we are looking at the actual log for this order book (i.e. are there snapshots to export,
+      # independent of the requested frequency).
+      if book.book_log:
+        ### Truncated for brevity: write out this symbol's order book snapshots. ###
 
-The `SumServiceAgent` defines two of the four possible simulation lifecycle methods.  During `kernelStarting`, it sets its computation delay to one millisecond, as opposed to the five seconds used by the sum clients.  This means it will be allowed to act much more often in the simulation, if necessary, as the Kernel enforces these computation delays.  Invoking the base `Agent.kernelStarting` method allows the base Agent to request a wakeup call for the simulation's first available time step, as it usually does.
-
-    def kernelStopping(self):
-      # Print the total sum for the day, only for completed sum requests.
-      print("Agent {} reports total sum: {}".format(self.id, self.total))
-
-      # Allow the base class to perform stopping activities.
-      super().kernelStopping()
-
-The second lifecycle method used is the `kernelStopping` method.  This will be called at the end of the simulation, after the last possible time step has passed.  The `SumServiceAgent` simply uses the opportunity to display the total sum of client numbers processed during the entire day.
-
-    ### Simulation participation messages.
-
-    # The service agent does not require wakeup calls.
-
-As noted, the `SumServiceAgent` does not require any wakeup calls, because it is a responsive agent driven entirely by requests from other agents.  It will receive at least one wakeup call anyway, because it will request one automatically at the beginning of the simulation via the base `Agent.kernelStarting` method, but this will be handled by the base `Agent.wakeup` method.
-
-    def receiveMessage (self, currentTime, msg):
-      # Allow the base Agent to do whatever it needs to.
-      super().receiveMessage(currentTime, msg)
-
-      if msg.body['msg'] == "SUM_QUERY":
-        log_print("Agent {} received sum query: {}", self.id, msg)
-        self.numbers[msg.body['sender']] = (msg.body['n1'], msg.body['n2'])
-
-      if len(self.numbers.keys()) >= self.num_clients:
-        # It is time to sum the numbers.
-        self.processSum()
-
-        # Then clear the pending queries.
-        self.numbers = {}
-
-The `SumServiceAgent` does all of its work during the `receiveMessage` method, which is invoked to deliver messages from other agents.  It first allows the base `Agent` class to do any standard message handling, then invokes its special behavior if the message is of the type `SUM_QUERY`, which is the sum clients' request type.  When a `SUM_QUERY` message is received, the sum service agent simply stores it in the instance variable `self.numbers`, a dictionary with the client ID as the key, and the received numbers as a 2-tuple.  Note that this means a client can effectively replace an earlier request with a new one, if done before the sum service agent invokes its computation phase.
-
-After all message processing is complete, the agent tests to see if it has received the expected total number of requests (one per client).  If so, it handles the computation via the `processSum` method and then clears the `numbers` instance variable for a fresh start on a new round of requests.  Note that other than the mandatory ABIDES simulation participation methods described herein, agents are just another Python class, and arbitrary methods and attributes can be used as desired.  The `processSum` method is one such, and has nothing in particular to do with the ABIDES framework.
-
-    ### Sum client numbers and respond to each client.
-    def processSum (self):
-
-      current_sum = sum([ x[0] + x[1] for x in self.numbers.values() ])
-      self.total += current_sum
-
-      log_print("Agent {} computed sum: {}", self.id, current_sum)
-
-      for sender in self.numbers.keys():
-        self.sendMessage(sender, Message({ "msg" : "SUM_QUERY_RESPONSE", "sender": self.id,
-                                           "sum" : current_sum }))
-
-Once the sum service agent has received requests from all clients, it invokes the `processSum` method.  This method totals up all of the numbers received from the clients and transmits a message to each client (separately) with that sum.  As with the sum client, it uses the `Agent.sendMessage` method, passing it a recipient ID and an instance of the `Message` class.  The body of the message is any Python dictionary.  The agent also accumulates a "total total" to report at the end of the day.
+--- In progress below this line ---
 
 ## The Sum Configuration File
 
