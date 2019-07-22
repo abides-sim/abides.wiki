@@ -66,29 +66,29 @@ is recorded as a "last trade price".  There are no quotes in the book when simul
 The `kernelTerminating` method is quite busy for the exchange agent because of all its special data.  First, it writes its agent log as usual (via the superclass call), which will contain raw order logs if requested in the configuration.  Then it checks to see if the oracle has a log of fundamental prices, which it serializes for each symbol.  Then, if requested, it serializes periodic, full-depth snapshots of the order book for each symbol during the trading period.
 
 
-  # The exchange agent overrides this to additionally log the full depth of its
-  # order books for the entire day.
-  def kernelTerminating (self):
-    super().kernelTerminating()
+    # The exchange agent overrides this to additionally log the full depth of its
+    # order books for the entire day.
+    def kernelTerminating (self):
+      super().kernelTerminating()
 
-    # If the oracle supports writing the fundamental value series for its
-    # symbols, write them to disk.
-    if hasattr(self.oracle, 'f_log'):
-      for symbol in self.oracle.f_log:
-        ### Truncated for brevity: write out this symbol's fundamental. ###
+      # If the oracle supports writing the fundamental value series for its
+      # symbols, write them to disk.
+      if hasattr(self.oracle, 'f_log'):
+        for symbol in self.oracle.f_log:
+          ### Truncated for brevity: write out this symbol's fundamental. ###
 
-    # Skip order book dump if requested.
-    if self.book_freq is None: return
+      # Skip order book dump if requested.
+      if self.book_freq is None: return
 
-    # Iterate over the order books controlled by this exchange.
-    for symbol in self.order_books:
-      book = self.order_books[symbol]
+      # Iterate over the order books controlled by this exchange.
+      for symbol in self.order_books:
+        book = self.order_books[symbol]
 
-      # Log full depth quotes (price, volume) from this order book at some pre-determined frequency.
-      # Here we are looking at the actual log for this order book (i.e. are there snapshots to export,
-      # independent of the requested frequency).
-      if book.book_log:
-        ### Truncated for brevity: write out this symbol's order book snapshots. ###
+        # Log full depth quotes (price, volume) from this order book at some pre-determined frequency.
+        # Here we are looking at the actual log for this order book (i.e. are there snapshots to export,
+        # independent of the requested frequency).
+        if book.book_log:
+          ### Truncated for brevity: write out this symbol's order book snapshots. ###
 
 --- In progress below this line ---
 
