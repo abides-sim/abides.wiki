@@ -47,6 +47,10 @@ The `kernelInitializing` method simply retains a kernel reference (via the super
 and then iterates over each symbol traded on the exchange to obtain an opening price.  This
 is recorded as a "last trade price".  There are no quotes in the book when simulation begins.
 
+To enable a generative sparse discrete mean reverting process for the stocks traded on an exchange
+(as opposed to historical data), select the `util.oracle.SparseMeanRevertingOracle` oracle class.
+For a generative dense discrete mean reverting process, use `util.oracle.MeanRevertingOracle` instead.
+
 
     # The exchange agent overrides this to obtain a reference to an oracle.
     # The exchange requires an oracle to generate an opening price in case agents
@@ -89,6 +93,80 @@ The `kernelTerminating` method is quite busy for the exchange agent because of a
         # independent of the requested frequency).
         if book.book_log:
           ### Truncated for brevity: write out this symbol's order book snapshots. ###
+
+### Simulation Event Loop
+
+The `receiveMessage` lifecycle method awakens the exchange to respond to the requests
+of other agents.  It requires the Kernel to deliver the exchange agent's current simulation
+timestamp and an instance of the `Message` class.  It first allows superclass behavior
+and then configured the exchange agent's computation delay, discussed in the `__init__`
+method, above.
+
+    def receiveMessage (self, currentTime, msg):
+      super().receiveMessage(currentTime, msg)
+
+      # Note that computation delay MUST be updated before any calls to sendMessage.
+      self.setComputationDelay(self.computation_delay)
+
+Next, the exchange tests to see if it is after the market close time.  If so, it will
+normally process query-style messages, to allow agents to obtain information about the
+final state of the market.  To all other requests, it will response with a "market closed"
+message, without any further processing.
+
+      # Is the exchange closed?  (This block only affects post-close, not pre-open.)
+      if currentTime > self.mkt_close:
+        # Most messages after close will receive a 'MKT_CLOSED' message in response.  A few things
+        # might still be processed, like requests for final trade prices or such.
+        if msg.body['msg'] in ['LIMIT_ORDER', 'CANCEL_ORDER']:
+          log_print ("{} received {}: {}", self.name, msg.body['msg'], msg.body['order'])
+          self.sendMessage(msg.body['sender'], Message({ "msg": "MKT_CLOSED" }))
+
+          # Don't do any further processing on these messages!
+          return
+        elif 'QUERY' in msg.body['msg']:
+          # Specifically do allow querying after market close, so agents can get the
+          # final trade of the day as their "daily close" price for a symbol.
+          pass
+        else:
+          log_print ("{} received {}, discarded: market is closed.", self.name, msg.body['msg'])
+          self.sendMessage(msg.body['sender'], Message({ "msg": "MKT_CLOSED" }))
+
+          # Don't do any further processing on these messages!
+          return
+
+Next, the exchange logs messages that could result in placing or cancelling an order,
+if that was requested during initialization.
+
+      # Log order messages only if that option is configured.  Log all other messages.
+      if msg.body['msg'] in ['LIMIT_ORDER', 'CANCEL_ORDER']:
+        if self.log_orders: self.logEvent(msg.body['msg'], js.dump(msg.body['order']))
+      else:
+        self.logEvent(msg.body['msg'], msg.body['sender'])
+
+The final and longest section of the method handles all the specific message types
+understood by the exchange.  They are: `WHEN_MKT_OPEN`, `WHEN_MKT_CLOSE`, `QUERY_LAST_TRADE`,
+`QUERY_SPREAD`, `QUERY_ORDER_STREAM`, `LIMIT_ORDER`, `CANCEL_ORDER`, and `MODIFY_ORDER`.
+
+      # Handle all message types understood by this exchange.
+      if msg.body['msg'] == "WHEN_MKT_OPEN":
+        ### Truncated for brevity ###
+
+The `sendMessage` lifecycle method requires an agent id for the recipient and an instance
+of the `Message` class.  It applies the configured parallel processing pipeline delay
+requested during initialization to all message types that could have altered the order book.
+
+    def sendMessage (self, recipientID, msg):
+      # The ExchangeAgent automatically applies appropriate parallel processing pipeline delay
+      # to those message types which require it.
+      if msg.body['msg'] in ['ORDER_ACCEPTED', 'ORDER_CANCELLED', 'ORDER_EXECUTED']:
+        # Messages that require order book modification (not simple queries) incur the additional
+        # parallel processing delay as configured.
+        super().sendMessage(recipientID, msg, delay = self.pipeline_delay)
+        if self.log_orders: self.logEvent(msg.body['msg'], js.dump(msg.body['order']))
+      else:
+        # Other message types incur only the currently-configured computation delay for this agent.
+        super().sendMessage(recipientID, msg)
+
 
 --- In progress below this line ---
 
