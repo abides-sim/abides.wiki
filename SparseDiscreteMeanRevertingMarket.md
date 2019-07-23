@@ -167,20 +167,23 @@ requested during initialization to all message types that could have altered the
         # Other message types incur only the currently-configured computation delay for this agent.
         super().sendMessage(recipientID, msg)
 
-
---- In progress below this line ---
-
-## The Sum Configuration File
+## The Sparse ZI Configuration File
 
 Each ABIDES experiment begins with a configuration file in the `./config` directory.  These configuration files are simply Python code that sets up and then kicks off the desired simulation environment.  There is a lot of similarity among experimental configurations.  The primary element that will change is the agent population and parameterization.
 
     import argparse
 
-    parser = argparse.ArgumentParser(description='Detailed options for example sum config.')
+    parser = argparse.ArgumentParser(description='Detailed options for sparse_zi config.')
+    parser.add_argument('-b', '--book_freq', default=None,
+                        help='Frequency at which to archive order book for visualization')
     parser.add_argument('-c', '--config', required=True,
                         help='Name of config file to execute')
     parser.add_argument('-l', '--log_dir', default=None,
                         help='Log directory name (default: unix timestamp at program start)')
+    parser.add_argument('-n', '--obs_noise', type=float, default=1000000,
+                        help='Observation noise variance for zero intelligence agents (sigma^2_n)')
+    parser.add_argument('-o', '--log_orders', action='store_true',
+                        help='Log every order-related action by every agent.')
     parser.add_argument('-s', '--seed', type=int, default=None,
                         help='numpy.random.seed() for simulation')
     parser.add_argument('-v', '--verbose', action='store_true',
@@ -194,9 +197,11 @@ Each ABIDES experiment begins with a configuration file in the `./config` direct
       parser.print_help()
       sys.exit()
 
-ABIDES uses the standard Python `argparse` module to handle command line parameters.  The sum configuration uses only the standard ABIDES parameters.  The arguments are parsed with the `parse_known_args` method because we permits `abides.py` and the config files to 'peel off' arguments in multiple stages, leaving the rest for possible subsequent parsing.
+ABIDES uses the standard Python `argparse` module to handle command line parameters.  The `sparse_zi` configuration uses three custom parameters in addition to those standard to all ABIDES configurations.  The arguments are parsed with the `parse_known_args` method because we permits `abides.py` and the config files to 'peel off' arguments in multiple stages, leaving the rest for possible subsequent parsing.
 
 The `-c <config name>` parameter is read by the `abides.py` bootstrapper and used to select a configuration file.  The `-l <log dir>` optional parameter can be used to force a particular name on the log subdirectory (under `./log`) where all log files will be written; if omitted, the directory name will be the current timestamp.  The `-s <seed>` optional parameter can be used to set a global random seed to kick off the experiment, producing consistent results if all underlying code depends on this seed; if omitted, the current timestamp is used to seed the experiment.  The optional `-v` parameter requests verbose mode, in which all calls to the `util.log_print` method will actually be processed; if omitted, the simulation runs in silent mode and calls to `util.log_print` are efficiently discarded.  The optional `--config_help` parameter displays help text about the parameters and exits without starting a simulation.
+
+There are three custom parameters for the `sparse_zi` config.  The `-b <freq>` parameter is a Pandas frequency string that controls the frequency of order book snapshots to log, with `None` disabling order book snapshots.  The `-n <float>` parameter controls the variance (noise) in agent observations of the fundamental value of a stock at a particular time.  The `-o` parameter, if specified, instructs agents to log all order-related activity; if omitted, order-related activity will not be logged.  These logged order events are detailed and their serialization can be slow.  Thus, omitting them from the logs can provide a notable performance boost when they are not required for analysis.
 
     historical_date = pd.to_datetime('2014-01-28')
 
@@ -205,11 +210,11 @@ The `-c <config name>` parameter is read by the `abides.py` bootstrapper and use
 
     kernelStopTime = midnight + pd.to_timedelta('17:00:00')
 
-    defaultComputationDelay = 1000000000 * 5
+    defaultComputationDelay = 1000000000
 
-This section controls the basic setup of time in the simulation.  It is required to specify a specific date to simulate, as a Pandas Timestamp object.  If no particular real world date is required (e.g. for historical market data), any arbitrary date may be given.  The sum configuration is using generated market data, not historical, so an arbitrary date is used.
+This section controls the basic setup of time in the simulation.  It is required to specify a specific date to simulate, as a Pandas Timestamp object.  If no particular real world date is required (e.g. for historical market data), any arbitrary date may be given.  The `sparse_zi` configuration is using generated market data, not historical, so an arbitrary date is used.
 
-For the sum configuration, the Kernel will begin simulating time at midnight on the selected date.  The call to `pd.to_datetime` has already defaulted to midnight on the given date, so this is the correct time.  The Kernel will end simulation time at 5:00 PM the same day, as computed using a 17 hour offset with `pd.to_timedelta`.  Note that these timestamps would not necessarily be the same as market open or close times, were we using an exchange agent.  This is the general method for working with times in ABIDES: Pandas Timestamp objects modified by Pandas Timedelta objects.
+For the `sparse_zi` configuration, the Kernel will begin simulating time at midnight on the selected date.  The call to `pd.to_datetime` has already defaulted to midnight on the given date, so this is the correct time.  The Kernel will end simulation time at 5:00 PM the same day, as computed using a 17 hour offset with `pd.to_timedelta`.  This is the general method for working with times in ABIDES: Pandas Timestamp objects modified by Pandas Timedelta objects.
 
 The final line configures the default computation delay for all agents in the simulation.  ABIDES implements the idea of "thinking time" for each agent.  This permits experiments which explicitly account for (and effectively penalize) agents that take a long time to compute their decisions.  All messages sent by the agent during a wake cycle will be delayed by the agent's computation time, and the agent will be unable to receive any new outside information (`wakeup` or `receiveMessage`) until its computation time has passed.
 
@@ -223,45 +228,61 @@ This line instantiates the ABIDES Kernel, which is the primary driver and gateke
 
 These lines are used to track the agent population as we instantiate various instances of the `Agent` class and its children.  `agent_count` tracks the total number of agents created, `agents` is a list of the actual initialized agent objects (to pass to the Kernel), and `agent_types` is a matching list of the exact subclass to which each agent belongs (for summarization of results by agent "type").
 
-    num_clients = 10
+    mkt_open = midnight + pd.to_timedelta('09:30:00')
+    mkt_close = midnight + pd.to_timedelta('16:00:00')
 
-    agents.extend([ SumServiceAgent(0, "Sum Service Agent 0", "SumServiceAgent",
-                    random_state = np.random.RandomState(seed=np.random.randint(low=0,high=2**32)),
-                    num_clients = num_clients) ])
-    agent_types.extend(["SumServiceAgent"])
-    agent_count += 1
+    oracle = SparseMeanRevertingOracle(mkt_open, mkt_close, symbols)
 
-Here we configure the single `SumServiceAgent` for the experiment.  This class is described above.  We pass it a unique agent ID, a unique agent name, an agent type (for reporting by type), and an initialized `RandomState` object that it should use for all stochastic operations.  Parameters beyond these are class-specific.
+    num_exchanges = 1
+    agents.extend([ ExchangeAgent(j, "Exchange Agent {}".format(j), "ExchangeAgent", mkt_open, mkt_close, [s for s in symbols], log_orders=log_orders, book_freq=book_freq, pipeline_delay = 0, computation_delay = 0, stream_history = 10, random_state = np.random.RandomState(seed=np.random.randint(low=0,high=2**32))) for j in range(agent_count, agent_count + num_exchanges) ])
+    agent_types.extend(["ExchangeAgent" for j in range(num_exchanges)])
+    agent_count += num_exchanges
 
-    a, b = agent_count, agent_count + num_clients
+The above section of code configures one exchange agent for the simulation, with market hours of 9:30 AM to 4:00 PM.  It creates a `SparseMeanRevertingOracle` for the exchange, which will generate a random fundamental value series for each stock that can be sampled at any point in time, without the requirement to compute all intervening time steps.
 
-    agents.extend([ SumClientAgent(i, "Sum Client Agent {}".format(i), "SumClientAgent", random_state = np.random.RandomState(seed=np.random.randint(low=0,high=2**32))) for i in range(a,b) ])
-    agent_types.extend([ "SumClientAgent" for i in range(a,b) ])
-    agent_count += num_clients
+The new `ExchangeAgent` instance is appended to the `agents` list, its agent class name is appended to the `agent_types` list, and the count of all agents is incremented appropriately.  See the `ExchangeAgent` section for discussion of parameters particular to that agent.
 
-Here we configure the population of `SumClientAgent` instances.  This class is also described above.  It takes the same basic parameters as the `SumServiceAgent`, but here a list comprehension is used to easily create many at once.
+The `symbols` dictionary specifies the important properties used to compute the fundamental value series for each symbol traded on a particular exchange in the simulation.  The exact properties required depend on the Oracle in use (from the `util.oracle` module).  Each symbol's trading ticker appears as a key in the dictionary, with the value being a dictionary of properties for that symbol.  The symbol ticker strings (only) are given to the exchange agent, while the full dictionary of parameters is given to the oracle.
 
-    latency = np.random.uniform(low = 21000, high = 13000000, size=(len(agent_types),len(agent_types)))
+    ### Configure some zero intelligence agents.
+    # Cash in this simulator is always in CENTS.
+    starting_cash = 10000000
+    symbol = 'IBM'
+    s = symbols[symbol]
 
-    for i, t1 in zip(range(latency.shape[0]), agent_types):
-      for j, t2 in zip(range(latency.shape[1]), agent_types):
-        if j > i:
-          if (t1 == "SumClientAgent" and t2 == "SumClientAgent"):
-            latency[i,j] = 1000000000 * 60 * 60 * 24    # Twenty-four hours.
-        elif i > j:
-          latency[i,j] = latency[j,i]
-        else:
-          latency[i,j] = 20000
+    # Tuples are: (# agents, R_min, R_max, eta).
+    zi = [ (15, 0, 250, 1), (15, 0, 500, 1), (14, 0, 1000, 0.8), (14, 0, 1000, 1), (14, 0, 2000, 0.8), (14, 250, 500, 0.8), (14, 250, 500, 1) ]
 
-This section of code configures our pairwise communication latency matrix for the agent population.  We initialize a square matrix (from agent, to agent, latency in ns) with latency values that range from "colocation" latencies to "New York City to Seattle" latencies.  The subsequent for loops override this with a special 24 hour latency for clients communicating with other clients (because this is forbidden in our experiment), a 20 microsecond delay for clients communicating with themselves via loopback, and mirrors the bottom half of the matrix to match the top half so all latency is pairwise symmetric.
+    for i,x in enumerate(zi):
+      strat_name = "Type {} [{} <= R <= {}, eta={}]".format(i+1, x[1], x[2], x[3])
+      agents.extend([ ZeroIntelligenceAgent(j, "ZI Agent {} {}".format(j, strat_name), "ZeroIntelligenceAgent {}".format(strat_name), random_state = np.random.RandomState(seed=np.random.randint(low=0,high=2**32)),log_orders=log_orders, symbol=symbol, starting_cash=starting_cash, sigma_n=sigma_n, r_bar=s['r_bar'], kappa=s['agent_kappa'], sigma_s=s['fund_vol'], q_max=10, sigma_pv=5e6, R_min=x[1], R_max=x[2], eta=x[3], lambda_a=1e-12) for j in range(agent_count,agent_count+x[0]) ])
+      agent_types.extend([ "ZeroIntelligenceAgent {}".format(strat_name) for j in range(x[0]) ])
+      agent_count += x[0]
+
+The above section sets up the configuration of zero intelligence agents for this simulation.  Each agent will begin with $100,000.00 in cash and will trade only the symbol 'IBM'.  (The symbol is arbitrary here, since we are using a generated fundamental value series.)  The list of tuples configures a certain number of agents with various parameterization: 15 agents that select requested surplus uniformly from the range 0-250 with a strategic threshold parameter (eta) of 1.0, 15 that select requested surplus from 0-500 with eta 1.0, and so on.
+
+latency = np.random.uniform(low = 21000, high = 13000000, size=(len(agent_types),len(agent_types)))
+
+for i, t1 in zip(range(latency.shape[0]), agent_types):
+  for j, t2 in zip(range(latency.shape[1]), agent_types):
+    if j > i:
+      if (t1 == "ZeroIntelligenceAgent" and t2 == "ZeroIntelligenceAgent"):
+        latency[i,j] = 1000000000 * 60 * 60 * 24    # Twenty-four hours.
+    elif i > j:
+      latency[i,j] = latency[j,i]
+    else:
+      latency[i,j] = 20000
+
+This section of code configures our pairwise communication latency matrix for the agent population.  We initialize a square matrix (from agent, to agent, latency in ns) with latency values that range from "colocation" latencies to "New York City to Seattle" latencies.  The subsequent for loops override this with a special 24 hour latency for strategy agents communicating with other strategy agents (because this is forbidden in our experiment), a 20 microsecond delay for agents communicating with themselves via loopback, and mirrors the bottom half of the matrix to match the top half so all latency is pairwise symmetric.
 
     noise = [ 0.25, 0.25, 0.20, 0.15, 0.10, 0.05 ]
 
 This section defines an extremely simple latency noise model, which can add a few nanoseconds of extra delay to message delivery.  The list index is the number of nanoseconds to add and the value is the probability of selecting that index.  Thus it represents a probability density function for latency noise.
 
-    kernel.runner(agents = agents, startTime = kernelStartTime, stopTime = kernelStopTime,
-                  agentLatency = latency, latencyNoise = noise,
+    kernel.runner(agents = agents, startTime = kernelStartTime,
+                  stopTime = kernelStopTime, agentLatency = latency,
+                  latencyNoise = noise,
                   defaultComputationDelay = defaultComputationDelay,
-                  log_dir = log_dir)
+                  oracle = oracle, log_dir = log_dir)
 
-Once everything is configured, we finally kick off the Kernel we earlier configured, passing it the agent population list, start and stop time for simulation, latency matrix and noise model, the default computation delay for agents, and the output log directory.  Note that agents can always update their own individual computation delay to better represent their activities.
+Once everything is configured, we finally kick off the Kernel we earlier configured, passing it the agent population list, start and stop time for simulation, latency matrix and noise model, the default computation delay for agents, the oracle used for fundamental value series generation, and the output log directory.  Note that agents can always update their own individual computation delay to better represent their activities.
