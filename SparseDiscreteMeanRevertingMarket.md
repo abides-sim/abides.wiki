@@ -261,17 +261,17 @@ The `symbols` dictionary specifies the important properties used to compute the 
 
 The above section sets up the configuration of zero intelligence agents for this simulation.  Each agent will begin with $100,000.00 in cash and will trade only the symbol 'IBM'.  (The symbol is arbitrary here, since we are using a generated fundamental value series.)  The list of tuples configures a certain number of agents with various parameterization: 15 agents that select requested surplus uniformly from the range 0-250 with a strategic threshold parameter (eta) of 1.0, 15 that select requested surplus from 0-500 with eta 1.0, and so on.
 
-latency = np.random.uniform(low = 21000, high = 13000000, size=(len(agent_types),len(agent_types)))
+    latency = np.random.uniform(low = 21000, high = 13000000, size=(len(agent_types),len(agent_types)))
 
-for i, t1 in zip(range(latency.shape[0]), agent_types):
-  for j, t2 in zip(range(latency.shape[1]), agent_types):
-    if j > i:
-      if (t1 == "ZeroIntelligenceAgent" and t2 == "ZeroIntelligenceAgent"):
-        latency[i,j] = 1000000000 * 60 * 60 * 24    # Twenty-four hours.
-    elif i > j:
-      latency[i,j] = latency[j,i]
-    else:
-      latency[i,j] = 20000
+    for i, t1 in zip(range(latency.shape[0]), agent_types):
+      for j, t2 in zip(range(latency.shape[1]), agent_types):
+        if j > i:
+          if (t1 == "ZeroIntelligenceAgent" and t2 == "ZeroIntelligenceAgent"):
+            latency[i,j] = 1000000000 * 60 * 60 * 24    # Twenty-four hours.
+        elif i > j:
+          latency[i,j] = latency[j,i]
+        else:
+          latency[i,j] = 20000
 
 This section of code configures our pairwise communication latency matrix for the agent population.  We initialize a square matrix (from agent, to agent, latency in ns) with latency values that range from "colocation" latencies to "New York City to Seattle" latencies.  The subsequent for loops override this with a special 24 hour latency for strategy agents communicating with other strategy agents (because this is forbidden in our experiment), a 20 microsecond delay for agents communicating with themselves via loopback, and mirrors the bottom half of the matrix to match the top half so all latency is pairwise symmetric.
 
