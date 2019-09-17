@@ -12,11 +12,17 @@ The `SumClientAgent` class defines an ABIDES agent derived from the base `Agent`
 
     class SumClientAgent(Agent):
 
-      def __init__(self, id, name, type, random_state=None):
+      def __init__(self, id, name, type, peer_list=None, random_state=None):
         # Base class init.
         super().__init__(id, name, type, random_state)
 
-We do not require any special initialization for the sum client.  Since we want exactly the base Agent class init, we could have omitted `SumClientAgent.__init__` entirely, but it is included for illustration and in case we want to add code here later.
+        self.peer_list = peer_list
+        self.peer_exchange_complete = False
+
+        self.peers_received = {}
+        self.peer_sum = 0
+
+The sum client agent performs the usual Agent initialization, which stores the id, name, agent type, and `RandomState` object.  It additionally stores the list of peer clients with whom it should exchange secrets, and then initializes a few variables that will be needed to track progress in the peer exchange phase of the simulation.
 
     ### Simulation lifecycle messages.
 
@@ -47,25 +53,44 @@ At the end of `kernelStarting`, the agent requests an initial wakeup call at a r
       # Allow the base Agent to do whatever it needs to.
       super().wakeup(currentTime)
 
-      # This agent only needs one wakeup call at simulation start.  Afterwards,
-      # it will simply request new sums when answers are delivered to previous
-      # queries.
+      # At the first wakeup, initiate peer exchange.
+      if not self.peer_exchange_complete:
+        n = [self.random_state.randint(low = 0, high = 100) for i in range(len(self.peer_list))]
 
-      # At that wakeup, it places its first sum query.
-      n1, n2 = [self.random_state.randint(low = 0, high = 100) for i in range(2)]
+        for idx, peer in enumerate(self.peer_list):
+          self.sendMessage(peer, Message({ "msg" : "PEER_EXCHANGE", "sender": self.id, "n" : n[idx] }))
 
-      self.sendMessage(self.serviceAgentID, Message({ "msg" : "SUM_QUERY", "sender": self.id,
-                                                      "n1" : n1, "n2" : n2 })) 
+      else:
+        # For subsequent (self-induced) wakeups, place a sum query.
+        n1, n2 = [self.random_state.randint(low = 0, high = 100) for i in range(2)]
+
+        # Add the sum of the peer exchange values to both numbers.
+        n1 += self.peer_sum
+        n2 += self.peer_sum
+
+        self.sendMessage(self.serviceAgentID, Message({ "msg" : "SUM_QUERY", "sender": self.id,
+                                                        "n1" : n1, "n2" : n2 }))
 
 The first of two mandatory methods to participate in an ABIDES simulation is `wakeup`.  This method is called by the Kernel when a `WAKEUP` message reaches the front of the chronological event priority queue.  The Kernel invokes the correct agent's `wakeup` method and passes it the current simulation time.  The agent may then do anything it likes, but note that the simulation cannot proceed until ``wakeup`` returns.  Also note that no other information is passed to the agent.  It must use its own internal state to guide its behavior after being awakened.
 
-The sum client allows the base `Agent` to perform its wakeup activities, then places a single sum request with the previously-identified `SumServiceAgent`, transmitting two random integers between 0 and 99.  It does this via the base `Agent.sendMessage` method, passing a recipient agent ID and an instance of the `Message` class.  The body of the message is simply a Python dictionary that may contain anything.  It is up to the recipient to usefully interpret this message.
+The sum client allows the base `Agent` to perform its wakeup activities, then performs one of two actions.  If the agent is in the peer exchange state (where it begins), it will sample and send a random number between 0 and 99 to each other client agent in its peer list.  If the agent has left the peer exchange state, it instead places a single sum request with the previously-identified `SumServiceAgent`, transmitting two numbers to be included in the sum.  Each number will be a random integer between 0 and 99 plus the sum of all secret numbers received during the peer exchange phase.  It does this via the base `Agent.sendMessage` method, passing a recipient agent ID and an instance of the `Message` class.  The body of the message is simply a Python dictionary that may contain anything.  It is up to the recipient to usefully interpret this message.
 
     def receiveMessage (self, currentTime, msg):
       # Allow the base Agent to do whatever it needs to.
       super().receiveMessage(currentTime, msg)
 
-      if msg.body['msg'] == "SUM_QUERY_RESPONSE":
+      if msg.body['msg'] == "PEER_EXCHANGE":
+        # Ensure we don't somehow record the same peer twice.
+        if msg.body['sender'] not in self.peers_received:
+          self.peers_received[msg.body['sender']] = True
+          self.peer_sum += msg.body['n']
+
+          if len(self.peers_received) == len(self.peer_list):
+            # We just heard from the final peer.  Initiate our first sum request.
+            self.peer_exchange_complete = True
+            self.setWakeup(currentTime + pd.Timedelta('1ns'))
+
+      elif msg.body['msg'] == "SUM_QUERY_RESPONSE":
         log_print("Agent {} received sum query response: {}", self.id, msg)
 
         # Now schedule a new query.
@@ -73,7 +98,7 @@ The sum client allows the base `Agent` to perform its wakeup activities, then pl
 
 The second required method for simulation participation is `receiveMessage`.  This is called by the Kernel when a `MESSAGE` message reaches the front of the event queue, and represents a message sent from one agent to another.  The Kernel will call the recipient agent's `receiveMessage` method, passing it the current simulation time, and the message which must be an instance of the `Message` class.
 
-The sum client allows the base `Agent` class to handle any initial processing and then adds special handling for the message type it cares about: `SUM_QUERY_RESPONSE`, which means the sum service has completed a request.  The sum client reports the received sum and then schedules a new request for approximately one minute later.
+The sum client allows the base `Agent` class to handle any initial processing and then adds special handling for the two message types it cares about: `PEER_EXCHANGE` and `SUM_QUERY_RESPONSE`.  `PEER_EXCHANGE` is an inbound secret number from a peer.  The agent keeps a running total of these, to use as an offset to its sum service requests.  Once it has received a secret from all peers, it exits the peer exchange state and initiates its first sum service request.  `SUM_QUERY_RESPONSE` means the sum service has completed a request.  The sum client reports the received sum and then schedules a new request for approximately one minute later.
 
 
 ## The Sum Service Agent
@@ -222,25 +247,22 @@ Here we configure the single `SumServiceAgent` for the experiment.  This class i
 
     a, b = agent_count, agent_count + num_clients
 
-    agents.extend([ SumClientAgent(i, "Sum Client Agent {}".format(i), "SumClientAgent", random_state = np.random.RandomState(seed=np.random.randint(low=0,high=2**32))) for i in range(a,b) ])
+    agents.extend([ SumClientAgent(i, "Sum Client Agent {}".format(i), "SumClientAgent", peer_list = [ x for x in range(a,b) if x != i ], random_state = np.random.RandomState(seed=np.random.randint(low=0,high=2**32))) for i in range(a,b) ])
     agent_types.extend([ "SumClientAgent" for i in range(a,b) ])
     agent_count += num_clients
 
-Here we configure the population of `SumClientAgent` instances.  This class is also described above.  It takes the same basic parameters as the `SumServiceAgent`, but here a list comprehension is used to easily create many at once.
+Here we configure the population of `SumClientAgent` instances.  This class is also described above.  It takes the same basic parameters as the `SumServiceAgent`, but here a list comprehension is used to easily create many at once.  The client requires one additional parameter: a list of the client peers with which it should exchange secrets during the peer exchange phase.
 
     latency = np.random.uniform(low = 21000, high = 13000000, size=(len(agent_types),len(agent_types)))
 
     for i, t1 in zip(range(latency.shape[0]), agent_types):
       for j, t2 in zip(range(latency.shape[1]), agent_types):
-        if j > i:
-          if (t1 == "SumClientAgent" and t2 == "SumClientAgent"):
-            latency[i,j] = 1000000000 * 60 * 60 * 24    # Twenty-four hours.
-        elif i > j:
+        if i > j:
           latency[i,j] = latency[j,i]
-        else:
+        elif i == j:
           latency[i,j] = 20000
 
-This section of code configures our pairwise communication latency matrix for the agent population.  We initialize a square matrix (from agent, to agent, latency in ns) with latency values that range from "colocation" latencies to "New York City to Seattle" latencies.  The subsequent for loops override this with a special 24 hour latency for clients communicating with other clients (because this is forbidden in our experiment), a 20 microsecond delay for clients communicating with themselves via loopback, and mirrors the bottom half of the matrix to match the top half so all latency is pairwise symmetric.
+This section of code configures our pairwise communication latency matrix for the agent population.  We initialize a square matrix (from agent, to agent, latency in ns) with latency values that range from "colocation" latencies to "New York City to Seattle" latencies.  The subsequent for loops override this with a 20 microsecond delay for clients communicating with themselves via loopback, and mirrors the bottom half of the matrix to match the top half so all latency is pairwise symmetric.
 
     noise = [ 0.25, 0.25, 0.20, 0.15, 0.10, 0.05 ]
 
