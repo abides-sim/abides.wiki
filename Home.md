@@ -7,6 +7,7 @@ The ABIDES wiki is a place to house tutorials and HOWTO documents for common sim
 ## Example Configurations / Tutorials
 This section contains an expanding selection of use cases with tutorial content.
 
+* [RMSC03: an order execution experiment](RMSC03)
 * [Sparse Discrete Mean Reverting Market](SparseDiscreteMeanRevertingMarket)
 * [Backtesting](Backtesting)
 * [Sum Service](SumService)
