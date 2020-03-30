@@ -1,7 +1,7 @@
-# RMSC03: an execution experiment
+# Tutorial: an execution experiment
 
 This wiki page walks through the design and usage of our new RMSC03 (Reference Market Simulation Configuration). 
-This configuration constitutes a fairly realistic model of a trading day for a very liquid US equity.
+This configuration constitutes a fairly realistic model of a trading day for a highly liquid US equity.
 
 You can follow along by executing the shell commands, or running the script `${SCRIPT}`. Be warned that it can 
 quite a long time to run.
@@ -38,6 +38,8 @@ frequency (here once every second). The quantity the agent purchases (at best as
 of observed transacted volume in the previous second. We can use this agent to investigate market impact at different 
 percentages of volume.
 
+**TODO: Spread-based Market makers?** 
+
 ## Experiments
 
 ### Run for one seed value
@@ -72,11 +74,68 @@ one side of the order book is empty, that is, there is no offer at any price to 
 The bottom subplot shows how much volume is transacted over the day, as in, how many shares are being traded over a unit of
 time. As ABM is a highly liquid stock we see a large a volume of transactions.
 
-### Now place experimental agent -- explanation
+### Experimental Agent Config
+
+Now we're placed to run an experimental agent within this config. 
+You'll notice that the configuration has an
+`--execution-agents` command-line switch. If activated, this indicates that there will be an additional agent present: an execution agent.
+One of the benefits of the randomness model in ABIDES is that we can run counterfactual experiments, that is, we can add or 
+remove agents from a simulation run and observe the difference in the synthetic market's behaviour. 
+
+The goal of the execution agent is to carry out a large order, known as a *metaorder*. A metaorder is realised by a
+collection of smaller orders, known as *child orders*. An example would be a metaorder to buy 10000 shares in ABM, split
+ into 100 child orders, each order comprising a buy order for 100 shares.
+ 
+The execution order used in the RMSC03 configuration is called a POV execution agent, standing for "percentage of volume".
+There are other types of execution agent provided in ABIDES, in the `agents/execution` directory. The POV execution agent
+is given a target quantity and percentage of volume (POV). At each wakeup, the agent queries the exchange for the total transacted volume 
+since the last wakeup, then places an order with size `pov * transacted_volume`. The agent stops when the metaorder is 
+fulfilled, although the implementation in ABIDES allows the agent to stop at a specified time also for experimental purposes.
+Naturally, a larger POV will result in a faster metaorder execution and a smaller POV will be slower. 
+However, a larger POV will have a larger impact on the mid-price as the agent's transactions take up a larger proportion
+of traded volume. 
 
 ### Single day comparison plot at multiple POV
 
-### Need more days for additional info
+Using the RMSC03 config we can run a counterfactual experiment: what impact does a POV execution agent have on the 
+synthetic market defined by the RMSC03 config? How does this increase as the POV level increases?
+
+We'll consider the POV agent particiapting at a number of POV levels: 0.01, 0.05, 0.1 and 0.5. The agent will be executing
+a buy metaorder over the time period 09.35 -- 10.45.
+
+
+#### Single day plot
+
+The top subplot shows the mid-price 
+with no execution agent (baseline) along with the price series for each participation level. The time period during which the 
+execution is active is shown my the greyed panel. Notice that before the agent is active, the price series at all POV
+participation levels levels is the same as the baseline, showing us that the changes in mid-price can be attributed to 
+the action of the execution agent. 
+
+The bottom subplot shows the same data, but scaled to the baseline mid-price (horizontal line at *y* = 0).
+**TODO check.** We can see that for the seed chosen, the mid-price impact roughly increases with the POV level.
+
+### Aggregated execution experiment
+
+The plot in the previous section corresponds to a single simulation run. In a similar way to real markets, our synthetic
+market shows a lot of variation over different time periods. As such, to draw strong conclusions about market properties,
+ results from multiple simulations must be aggregated. For our execution experiment, we'll do the same below.
+
+#### Multiday subplot
+
+These plots are much like the bottom subplot of the previous subsection -- with the main differences being the
+POV levels being on separate plots for visibility and uncertainty being quantified by quantile bands around the 
+difference from baseline mid-price. We see that increasing POV increases the average change in mid-price, as one might
+expect.
+
+## Conclusion
+
+In this tutorial we have seen how to run a small counterfactual experiment using the latest reference market simulation
+configuration (RMSC03) and some of the plotting utilities that allow us to inspect ABIDES simulation results. The best 
+way to learn how to use ABIDES is to take the provided configs and play around with the default parameters. The [wiki pages](Home.md)
+contain lots of further useful information as well.
+
+Thanks for following along and happy simulating!
 
 ====
 
