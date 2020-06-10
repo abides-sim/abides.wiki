@@ -1,4 +1,4 @@
-# Tutorial: an execution experiment
+# Tutorial: Reference Market Simulation Configuration
 
 This wiki page walks through the design and usage of our new RMSC03 (Reference Market Simulation Configuration). 
 This configuration constitutes a fairly realistic model of a trading day for a liquid US equity.
