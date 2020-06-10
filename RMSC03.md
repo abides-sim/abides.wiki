@@ -180,13 +180,13 @@ cd realism && python -u impact_multiday_pov.py plot_configs/plot_configs/multida
 There should be 4 files named `realism/visualizations/rmsc03_demo_pov_${pov}_multiday.png` for `pov in (0.01 0.05 0.1 0.5)`
 . They should look like this.
 
-![pov 0.01 impact multiday](rmsc03_demo_pov_0.01_multiday.png)
+![pov 0.01 impact multiday](img/rmsc03_demo_pov_0.01_multiday.png)
 
-![pov 0.05 impact multiday](rmsc03_demo_pov_0.05_multiday.png)
+![pov 0.05 impact multiday](img/rmsc03_demo_pov_0.05_multiday.png)
 
-![pov 0.1 impact multiday](rmsc03_demo_pov_0.1_multiday.png)
+![pov 0.1 impact multiday](img/rmsc03_demo_pov_0.1_multiday.png)
 
-![pov 0.5 impact multiday](rmsc03_demo_pov_0.5_multiday.png)
+![pov 0.5 impact multiday](img/rmsc03_demo_pov_0.5_multiday.png)
 
 These plots are much like the bottom subplot of the previous subsection -- with the main differences being the
 POV levels being on separate plots for visibility and uncertainty being quantified by quantile bands around the 
