@@ -1,9 +1,9 @@
 # Tutorial: an execution experiment
 
 This wiki page walks through the design and usage of our new RMSC03 (Reference Market Simulation Configuration). 
-This configuration constitutes a fairly realistic model of a trading day for a highly liquid US equity.
+This configuration constitutes a fairly realistic model of a trading day for a liquid US equity.
 
-You can follow along by executing the shell commands, or running the script `${SCRIPT}`. Be warned that it can 
+You can follow along by executing the shell commands inline, or running the script `scripts/rmsc03_demo.sh`. Be warned that it can 
 quite a long time to run.
 
 ## The configuration
@@ -14,7 +14,8 @@ We describe the composition of the config below:
 trading, acting as the message broker for all the other agents. For
 this type of simulation the Exchange Agent is essential as without it there can't be any trading!
 - **100 Value Agents.** The Value agents have access to a shared extrinsic *fundamental* time series for what they believe 
-to be the value of the stock at a given time (indeed the sparse discrete mean-reverting fundamental as seen in this [wiki page](SparseDiscreteMeanRevertingMarket.md)). Crucially, they make *noisy* observations of this fundamental and then 
+to be the value of the stock at a given time (indeed the sparse discrete mean-reverting fundamental as seen in this [wiki page](SparseDiscreteMeanRevertingMarket.md)). 
+Crucially, they make *noisy* observations of this fundamental and then 
 update their belief of the value of this stock in a Bayesian manner. An individual agent trades when they believe the 
 mid price in the order book is mis-priced, that is, they buy when the stock in underpriced and sell when it's overpriced. 
 - **25 Momentum Agents.** The momentum agents follow a simple momentum strategy, in that they wake up at a fixed rate,
@@ -22,14 +23,15 @@ observing the mid-price each time. After 50 observations the agent compares the 
 average price `p_20`. If `p_20 > p_50` the price is seen to be rising so the agent buys, otherwise the agent believes 
 the price is falling so sells. 
 - **5000  Noise Agents.** Noise agents don't do anything particularly clever. An agent wakes up once and places a trade 
-random direction of fixed size. The timing is such that more agents arrive right after open and just before close, 
+in a random direction of fixed size. The timing is such that more agents arrive right after open and just before close, 
 mirroring observed behaviour in real markets.
 - **1 POV Market Maker Agent.** This a market maker designed to provide liquidity to the synthetic market. The basic 
 principle is to fix a window size around the mid price where the market maker places no orders. Outside this window, the
- market maker places an order at every price level, meaning (up to a limit imposed for computational reasons) there is 
- always a price at which to buy or sell. POV stands for *percentage of volume*, in this context this means the size of 
+ market maker places orders at fixed intervals outside this window. POV stands for *percentage of volume*, in this context this means the size of 
  the orders the market maker places is a percentage of the observed transacted volume in the previous lookback window 
- (in RMSC03 this is set at 10 seconds).
+ (in RMSC03 this is set at 10 seconds). The size of the window around the mid-price is chosen adaptively at each wakeup, as an exponentially-weighted
+ moving average of the observed spread in the market, with the interval between posted price levels determined as a fixed
+ fraction (in RMSC03 this is 5) of the window size.
 - **1 (Optional) POV Execution agent.** The execution agent is optionally included via a command-line switch. This agent 
 is included in the config to show the kind of experiments ABIDES allow us to do, namely *counterfactual* experiments. We
 can replay history with a new agent in the mix to see how they affect a day's trading. The POV Execution agent here is 
@@ -38,17 +40,37 @@ frequency (here once every second). The quantity the agent purchases (at best as
 of observed transacted volume in the previous second. We can use this agent to investigate market impact at different 
 percentages of volume.
 
-**TODO: Spread-based Market makers?** 
-
 ## Experiments
 
 ### Run for one seed value
-Now we'll run the configuration for a short period of trading.
+Now we'll run the configuration for a short period of trading (9.30AM-11.30AM).
 
-We'll refer to the symbol "ABM" (short for Agent-based modelling!) **TODO: change to a non-existent symbol!**
+We'll refer to the symbol "ABM" (short for Agent-based modelling, not ABM Industries, Inc.!) 
+
+```bash
+python -u abides.py -c rmsc03 -t ABM -d 20200603 -s 1234 -l rmsc03_two_hour
+```
+
+To see all of the command-line switches available within this config, execute
+
+```bash
+python -u abides.py -c rmsc03 --config-help
+```
 
 ### Plot using liquidity telemetry and explain what the plot does
 
+We want to inspect the output of the ABIDES simulation, which is stored in the log folder `log/rmsc03_two_hour`. 
+Within the ABIDES codebase there are a number of tools to assist in interpreting simulation output. Let's use a tool 
+called `liquidity_telemetry`.
+
+```bash
+cd util/plotting && python -u liquidity_telemetry.py ../../log/rmsc03_two_hour/EXCHANGE_AGENT.bz2 ../../log/rmsc03_two_hour/ORDERBOOK_ABM_FULL.bz2 \
+-o rmsc03_two_hour.png -c configs/plot_09.30_11.30.json && cd ../../
+```
+The output (in `util/plotting/rmsc03_two_hour.png`) should look like this
+
+![liquidity telemetry](img/rmsc03_two_hour.png)
+ 
 Let's talk through what the above plot shows us. 
 
 The top subplot shows the mid-price for the symbol ABM, 
@@ -82,7 +104,7 @@ You'll notice that the configuration has an
 One of the benefits of the randomness model in ABIDES is that we can run counterfactual experiments, that is, we can add or 
 remove agents from a simulation run and observe the difference in the synthetic market's behaviour. 
 
-The goal of the execution agent is to carry out a large order, known as a *metaorder*. A metaorder is realised by a
+The goal of this particular execution agent is to carry out a large order, known as a *metaorder*. A metaorder is realised by a
 collection of smaller orders, known as *child orders*. An example would be a metaorder to buy 10000 shares in ABM, split
  into 100 child orders, each order comprising a buy order for 100 shares.
  
@@ -100,28 +122,71 @@ of traded volume.
 Using the RMSC03 config we can run a counterfactual experiment: what impact does a POV execution agent have on the 
 synthetic market defined by the RMSC03 config? How does this increase as the POV level increases?
 
-We'll consider the POV agent particiapting at a number of POV levels: 0.01, 0.05, 0.1 and 0.5. The agent will be executing
-a buy metaorder over the time period 09.35 -- 10.45.
+We'll consider the POV agent participating at a number of POV levels: 0.01, 0.05, 0.1 and 0.5. The agent will be executing
+a buy metaorder over the time period 10:00-11.00.
 
+```bash
+for pov in  0.01 0.05 0.1 0.5; do
+    sem -j${NUM_JOBS} --line-buffer python -u abides.py -c rmsc03 -t ABM -d 20200603 -s 1234 -l rmsc03_two_hour_pov_${pov} -e -p ${pov}
+done
+```
+where `${NUM_JOBS}` specifies how many jobs to run in parallel. You can change this depending on your computational resources.
 
 #### Single day plot
 
+We can use another plotting utility to see the effect of the execution agent on this particular day.
+
+```bash
+cd realism && python -u impact_single_day_pov.py plot_configs/plot_configs/single_day/rmsc03_demo_single_day.json && cd ..
+```
+
+The output, found in `realism/visualizations/rmsc03_two_hour_20200603.png`, should look something like this.
+
+![single day impact plot](img/rmsc03_two_hour_20200603.png)
+
 The top subplot shows the mid-price 
 with no execution agent (baseline) along with the price series for each participation level. The time period during which the 
-execution is active is shown my the greyed panel. Notice that before the agent is active, the price series at all POV
-participation levels levels is the same as the baseline, showing us that the changes in mid-price can be attributed to 
+execution is active is shown by the greyed panel. Notice that before the agent is active, the price series at all POV
+participation levels is the same as the baseline, showing us that the changes in mid-price can be attributed **solely** to 
 the action of the execution agent. 
 
-The bottom subplot shows the same data, but scaled to the baseline mid-price (horizontal line at *y* = 0).
-**TODO check.** We can see that for the seed chosen, the mid-price impact roughly increases with the POV level.
+The bottom subplot shows the same data, but scaled to the baseline mid-price (horizontal line at *y* = 0). 
+We can see that for the seed chosen, the mid-price impact roughly increases with the POV level.
 
 ### Aggregated execution experiment
 
 The plot in the previous section corresponds to a single simulation run. In a similar way to real markets, our synthetic
 market shows a lot of variation over different time periods. As such, to draw strong conclusions about market properties,
- results from multiple simulations must be aggregated. For our execution experiment, we'll do the same below.
+ results from multiple simulations must be aggregated. For our execution experiment, we'll do the same below. Here we'll
+ aggregate over 20 runs at each POV level for brevity, although in practise one should use more samples.
+
+```bash
+for seed in $(seq 100 120); do
+  sem -j${NUM_JOBS} --line-buffer python -u abides.py -c rmsc03 -t ABM -d 20200605 -s ${seed} -l rmsc03_demo_no_${seed}_20200605
+  for pov in  0.01 0.05 0.1 0.5; do
+      sem -j${NUM_JOBS} --line-buffer python -u abides.py -c rmsc03 -t ABM -d 20200605 -s ${seed} -l rmsc03_demo_yes_${seed}_pov_${pov}_20200605 -e -p ${pov}
+  done
+done
+```
 
 #### Multiday subplot
+
+We can use another tool to view the aggregated output of these simulations.
+
+```bash
+cd realism && python -u impact_multiday_pov.py plot_configs/plot_configs/multiday/rmsc03_demo_multiday.json -n ${NUM_JOBS} && cd ..
+```
+
+There should be 4 files named `realism/visualizations/rmsc03_demo_pov_${pov}_multiday.png` for `pov in (0.01 0.05 0.1 0.5)`
+. They should look like this.
+
+![pov 0.01 impact multiday](rmsc03_demo_pov_0.01_multiday.png)
+
+![pov 0.05 impact multiday](rmsc03_demo_pov_0.05_multiday.png)
+
+![pov 0.1 impact multiday](rmsc03_demo_pov_0.1_multiday.png)
+
+![pov 0.5 impact multiday](rmsc03_demo_pov_0.5_multiday.png)
 
 These plots are much like the bottom subplot of the previous subsection -- with the main differences being the
 POV levels being on separate plots for visibility and uncertainty being quantified by quantile bands around the 
