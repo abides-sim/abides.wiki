@@ -8,6 +8,7 @@ The ABIDES wiki is a place to house tutorials and HOWTO documents for common sim
 This section contains an expanding selection of use cases with tutorial content.
 
 * [Tutorial: Reference Market Simulation Configuration](RMSC03)
+* [Tutorial: Create your own experimental agent](ExperimentalAgents)
 * [Sparse Discrete Mean Reverting Market](SparseDiscreteMeanRevertingMarket)
 * [Backtesting](Backtesting)
 * [Sum Service](SumService)
