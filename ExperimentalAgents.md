@@ -24,13 +24,13 @@ The agent also wakes up at a fixed frequency, but takes no
  copy/edit this class.
  
  ```python
-    def __init__(self, *args, wake_freq, order_size, short_window, long_window, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.wake_freq = wake_freq
-        self.order_size = order_size
-        self.short_window = short_window
-        self.long_window = long_window
-        self.mid_price_history = pd.DataFrame(columns=['mid_price'], index=pd.to_datetime([]))
+def __init__(self, *args, wake_freq, order_size, short_window, long_window, **kwargs):
+    super().__init__(*args, **kwargs)
+    self.wake_freq = wake_freq
+    self.order_size = order_size
+    self.short_window = short_window
+    self.long_window = long_window
+    self.mid_price_history = pd.DataFrame(columns=['mid_price'], index=pd.to_datetime([]))
 ```
  
 In the constructor we need to initialise with the superclass `*args` and `**kwargs` to ensure that the agent has all 
@@ -51,11 +51,11 @@ market data subscription. The agents strategy will be as follows:
 We now define the agent's behaviour when it recieves a message from the exchange.
 
 ```python
-    def receiveMessage(self, currentTime, msg):
-        super().receiveMessage(currentTime, msg)  # receives subscription market data
-        self.mid_price_history = self.mid_price_history.append(
-            pd.Series({'mid_price': self.getCurrentMidPrice()}, name=currentTime))
-        self.mid_price_history.dropna(inplace=True)
+def receiveMessage(self, currentTime, msg):
+    super().receiveMessage(currentTime, msg)  # receives subscription market data
+    self.mid_price_history = self.mid_price_history.append(
+        pd.Series({'mid_price': self.getCurrentMidPrice()}, name=currentTime))
+    self.mid_price_history.dropna(inplace=True)
 ```
 
 We need to call the superclass' `receiveMessage` method, which collects the subscription market data and processes meassages
@@ -63,13 +63,13 @@ from the exchange such as when the market opens and closes. We also append the c
 using the `getCurrentMidPrice` method, defined as follows.
 
 ```python
-    def getCurrentMidPrice(self):
-        try:
-            best_bid = self.current_bids[0][0]
-            best_ask = self.current_asks[0][0]
-            return round((best_ask + best_bid) / 2)
-        except (TypeError, IndexError):
-            return None
+def getCurrentMidPrice(self):
+    try:
+        best_bid = self.current_bids[0][0]
+        best_ask = self.current_asks[0][0]
+        return round((best_ask + best_bid) / 2)
+    except (TypeError, IndexError):
+        return None
 ```
 
 The `self.current_bids` and `self.current_asks` attributes are populated with the orderbook subscription data by the `receiveMessage` method. 
@@ -80,21 +80,21 @@ wakeup as `self.wake_freq`. Note that `getWakeFrequency` can return a next wakeu
 it need not be a constant. Here for simplicity we set a constant wakeup.
 
 ```python
-    def getWakeFrequency(self):
-        return pd.Timedelta(self.wake_freq)
+def getWakeFrequency(self):
+    return pd.Timedelta(self.wake_freq)
 ```
 
 We also need to override the `wakeup` method, implementing the mean-reversion strategy.
 
 ```python
-    def wakeup(self, currentTime):
-        super().wakeup(currentTime)
-        short_moving_avg, long_moving_avg = self.computeMidPriceMovingAverages()
-        if short_moving_avg is not None and long_moving_avg is not None:
-            if short_moving_avg > long_moving_avg:
-                self.placeMarketOrder(self.order_size, 0)
-            elif short_moving_avg < long_moving_avg:
-                self.placeMarketOrder(self.order_size, 1)
+def wakeup(self, currentTime):
+    super().wakeup(currentTime)
+    short_moving_avg, long_moving_avg = self.computeMidPriceMovingAverages()
+    if short_moving_avg is not None and long_moving_avg is not None:
+        if short_moving_avg > long_moving_avg:
+            self.placeMarketOrder(self.order_size, 0)
+        elif short_moving_avg < long_moving_avg:
+            self.placeMarketOrder(self.order_size, 1)
 ```
 
 First we must call the superclass `wakeup` method. We then compute moving averages with the `computeMidPriceMovingAverages`
@@ -102,13 +102,13 @@ method (defined below). Notice we then implement the `placeMarketOrder` method. 
 along with `placeLimitOrder` and `cancelAllOrders`, which can be used for other user-defined strategies.
 
 ```python
-    def computeMidPriceMovingAverages(self): 
-        try:
-            short_moving_avg = self.mid_price_history.rolling(self.short_window).mean().iloc[-1]['mid_price']
-            long_moving_avg = self.mid_price_history.rolling(self.long_window).mean().iloc[-1]['mid_price']
-            return short_moving_avg, long_moving_avg
-        except IndexError:
-            return None, None
+def computeMidPriceMovingAverages(self): 
+    try:
+        short_moving_avg = self.mid_price_history.rolling(self.short_window).mean().iloc[-1]['mid_price']
+        long_moving_avg = self.mid_price_history.rolling(self.long_window).mean().iloc[-1]['mid_price']
+        return short_moving_avg, long_moving_avg
+    except IndexError:
+        return None, None
 ```
 
 This method computes the short and long term moving average mid-prices from the market data using a `pandas` function.
