@@ -2,6 +2,7 @@
 
 This wiki page walks through the design and usage of our new RMSC03 (Reference Market Simulation Configuration). 
 This configuration constitutes a fairly realistic model of a trading day for a liquid US equity.
+For a thorough introduction to the ABIDES platform please see the paper [ABIDES: Towards High-Fidelity Multi-Agent Market Simulation](https://dl.acm.org/doi/10.1145/3384441.3395986), for details on the individual agent behaviours see the paper [Explaining Agent-Based Financial Market Simulation](https://arxiv.org/abs/1909.11650).
 
 You can follow along by executing the shell commands inline, or running the script `scripts/rmsc03_demo.sh`. Be warned that it can 
 quite a long time to run.
@@ -201,6 +202,7 @@ In this tutorial we have seen how to run a small counterfactual experiment using
 configuration (RMSC03) and some of the plotting utilities that allow us to inspect ABIDES simulation results. The best 
 way to learn how to use ABIDES is to take the provided configs and play around with the default parameters. The [wiki pages](Home.md)
 contain lots of further useful information as well.
+In particular, please see [this tutorial](ExperimentalAgents) on how to build your own trading agent.
 
 Thanks for following along and happy simulating!
 
