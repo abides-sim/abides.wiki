@@ -121,6 +121,8 @@ for a number of different parameter values. Let us try two settings:
   
 We can run each of these settings for 30 seeds like so:
 
+Note that you'll need the free command-line utility [GNU parallel](https://www.gnu.org/software/parallel/) to run the following commands.
+
 ```bash
 NUM_JOBS=48  # number of jobs to run in parallel, may need to reduce to satisfy computational constraints
 
@@ -156,8 +158,8 @@ AgentType
 ExampleExperimentalAgent -768427.709677 -6.968747e+08
 ```
 
-So it appears that both of these strategies are unprofitable! However, config I does better for surplus (cash + holdings)
-and config II does better for return (cash).
+The return is the difference between the initial and final cash positions of the agent. The surplus is the difference of the agent's initial cash position from its final holdings (cash + shares marked to the final market price). 
+So it appears that both of these strategies are unprofitable! However, config I does better for surplus and config II does better for return (cash).
 
 This experiment code sits in the script `scripts/experimental_agent_demo.sh` for inconvenience. 
 
