@@ -125,6 +125,8 @@ synthetic market defined by the RMSC03 config? How does this increase as the POV
 We'll consider the POV agent participating at a number of POV levels: 0.01, 0.05, 0.1 and 0.5. The agent will be executing
 a buy metaorder over the time period 10:00-11.00.
 
+Note that you'll need the free command-line utility [GNU parallel](https://www.gnu.org/software/parallel/) to run the following commands.
+
 ```bash
 for pov in  0.01 0.05 0.1 0.5; do
     sem -j${NUM_JOBS} --line-buffer python -u abides.py -c rmsc03 -t ABM -d 20200603 -s 1234 -l rmsc03_two_hour_pov_${pov} -e -p ${pov}
