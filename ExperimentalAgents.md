@@ -163,6 +163,9 @@ So it appears that both of these strategies are unprofitable! However, config I 
 
 This experiment code sits in the script `scripts/experimental_agent_demo.sh` for inconvenience. 
 
+For a thorough introduction to the ABIDES platform please see the paper [ABIDES: Towards High-Fidelity Multi-Agent Market Simulation](https://dl.acm.org/doi/10.1145/3384441.3395986), for details on the individual agent behaviours see the paper [Explaining Agent-Based Financial Market Simulation](https://arxiv.org/abs/1909.11650).
+
+If you'd like more details on the RMSC03 configuration in which we tested this configuration, please see [this tutorial](RMSC03).
 Thanks for following along and happy simulating! 
 
  
